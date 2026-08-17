@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Шашки: Контратака</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0a0a2e;
+  color: #e8ecff;
+  font-family: 'Segoe UI', Arial, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow-x: hidden;
+}
+#wrap {
+  display: flex;
+  gap: 22px;
+  align-items: flex-start;
+  padding: 20px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#boardWrap { position: relative; }
+canvas {
+  display: block;
+  border: 2px solid #2a3f6b;
+  border-radius: 10px;
+  box-shadow: 0 0 40px rgba(0, 120, 255, 0.25);
+  cursor: pointer;
+}
+#panel {
+  width: 320px;
+  background: linear-gradient(180deg, #101b3a, #0c1430);
+  border: 1px solid #2a3f6b;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+#panel h1 {
+  font-size: 20px;
+  letter-spacing: 2px;
+  color: #00ff88;
+  text-shadow: 0 0 18px rgba(0,255,136,0.6);
+  text-align: center;
+}
+.sub { font-size: 12px; color: #7f8fc0; text-align: center; margin-top: -6px; }
+h3 {
+  font-size: 13px;
+  color: #00ffff;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  border-bottom: 1px solid #22365f;
+  padding-bottom: 4px;
+  margin-bottom: 8px;
+}
+#planBox {
+  background: rgba(0,255,136,0.07);
+  border: 1px solid rgba(0,255,136,0.3);
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 40px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+#planBox .tag { color: #00ff88; font-weight: bold; }
+.zrow { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+.zname { width: 62px; font-size: 12px; color: #a8b6e8; }
+.zbar { flex: 1; height: 14px; background: #0d1531; border-radius: 7px; overflow: hidden; border: 1px solid #22365f; }
+.zfill { height: 100%; width: 0%; border-radius: 7px; transition: width 0.35s; }
+.zfill.z0 { background: linear-gradient(90deg,#ffb84d,#ff7b00); }
+.zfill.z1 { background: linear-gradient(90deg,#4dffb8,#00c96b); }
+.zfill.z2 { background: linear-gradient(90deg,#4db8ff,#0077ff); }
+.zrow.active .zbar { box-shadow: 0 0 12px rgba(255,140,60,0.8); }
+.zrow.active .zname { color: #fff; font-weight: bold; }
+.zmark { font-size: 11px; color: #ffb84d; }
+#status {
+  font-size: 14px;
+  text-align: center;
+  padding: 8px;
+  border-radius: 8px;
+  background: #0d1531;
+  border: 1px solid #22365f;
+}
+#status.you { border-color: #00ff88; color: #00ff88; }
+#status.ai { border-color: #ffb84d; color: #ffb84d; }
+#status.done { border-color: #ff5566; color: #ff5566; }
+#movesList {
+  max-height: 150px;
+  overflow-y: auto;
+  font-size: 13px;
+  font-family: Consolas, monospace;
+  background: #0d1531;
+  border-radius: 8px;
+  padding: 8px;
+  border: 1px solid #22365f;
+  line-height: 1.5;
+}
+#movesList .mv { color: #00ff88; }
+#captured {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+#captured .val { color: #00ffff; font-weight: bold; }
+button {
+  padding: 11px 18px;
+  font-size: 14px;
+  border: 2px solid #00ff88;
+  background: transparent;
+  color: #00ff88;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-weight: bold;
+}
+button:hover { background: #00ff88; color: #0a0a2e; box-shadow: 0 0 25px rgba(0,255,136,0.5); }
+#overlay {
+  position: fixed; inset: 0;
+  background: rgba(5,8,25,0.92);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 18px;
+  z-index: 20;
+}
+#overlay h2 { font-size: 34px; letter-spacing: 4px; text-shadow: 0 0 25px #00ff88; }
+#overlay .desc { max-width: 620px; text-align: center; color: #a8b6e8; font-size: 14px; line-height: 1.5; padding: 0 24px; }
+#overlay .sideBtns { display: flex; gap: 16px; }
+.hint { font-size: 11px; color: #5c6a9a; text-align: center; }
+.legend { font-size: 11px; color: #5c6a9a; line-height: 1.5; }
+.legend b { color: #8aa0d8; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="boardWrap">
+    <canvas id="game"></canvas>
+  </div>
+  <div id="panel">
+    <h1>ШАШКИ: КОНТРАТАКА</h1>
+    <div class="sub">ИИ по принципу трёх линий</div>
+    <div>
+      <h3>План ИИ</h3>
+      <div id="planBox">Сейчас выберите сторону...</div>
+    </div>
+    <div>
+      <h3>Слабейшая линия противника</h3>
+      <div id="zoneWrap"></div>
+      <div class="legend">
+        ИИ ищет наименее защищённую из трёх линий (<b>ЛФ</b> — левый фланг, <b>Центр</b>, <b>ПФ</b> — правый фланг) и наступает туда. На ваши угрозы отвечает <b>контратакой</b>, а если натиск буксует — <b>перегруппировывается</b>.
+      </div>
+    </div>
+    <div>
+      <h3>Статус</h3>
+      <div id="status">—</div>
+    </div>
+    <div>
+      <h3>Материал</h3>
+      <div id="captured">
+        <span>Вы: <span class="val" id="capYou">0</span></span>
+        <span>ИИ: <span class="val" id="capAI">0</span></span>
+      </div>
+    </div>
+    <div>
+      <h3>Партия</h3>
+      <div id="movesList">—</div>
+    </div>
+    <button id="newGame">Новая игра</button>
+  </div>
+</div>
+
+<div id="overlay">
+  <h2>ШАШКИ: КОНТРАТАКА</h2>
+  <div class="desc">
+    Играйте в русские шашки против ИИ, который воюет по принципу <b>трёх линий</b>: он оценивает левый фланг, центр и правый фланг вашей позиции, выбирает <b>самую слабую линию</b> и наступает туда. На ваши угрозы он отвечает <b>контратакой</b>, а если натиск захлебнулся — отводит силы и <b>перегруппировывается</b> на новое направление.
+  </div>
+  <div class="sideBtns">
+    <button onclick="startGame('W')">Играть за белых</button>
+    <button onclick="startGame('B')">Играть за чёрных</button>
+  </div>
+  <div class="hint">Клик — выбрать шашку, клик — ход. Бой обязателен и бьёт по максимуму. ИИ ходит сам.</div>
+</div>
+
+<script>
+const W = 1, B = -1, EMPTY = 0;
+const MAN = 1, KING = 2;
+const MATE = 100000, INF = 101000;
+const ZONE_COLS = [[0, 1, 2], [3, 4], [5, 6, 7]];
+const ZONE_CENTER = [1, 3.5, 6];
+const ZONE_NAME = ['Левый фланг', 'Центр', 'Правый фланг'];
+const ZONE_SHORT = ['ЛФ', 'Центр', 'ПФ'];
+const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+let board = new Array(64).fill(0);
+let turn = W;
+let sinceCapture = 0;
+let capYou = 0, capAI = 0;
+let moveLog = [];
+
+let humanColor = W;
+let aiColor = B;
+let flip = false;
+let sel = null;
+let legalMoves = [];
+let gameOverState = null;
+let aiThinking = false;
+let anim = null;
+let lastMove = null;
+
+let aiState = {
+  zone: null,
+  lastScore: null,
+  stagnation: 0,
+  regroup: false,
+  regroupPly: 0,
+  underAttack: false,
+  planText: ''
+};
+
+let nodes = 0;
+let lastRootDepth = 0;
+
+function colorOf(p) { return p > 0 ? W : B; }
+function typeOf(p) { return Math.abs(p); }
+function col(sq) { return sq & 7; }
+function row(sq) { return sq >> 3; }
+function inB(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+function sqName(sq) { return 'abcdefgh'[col(sq)] + (8 - row(sq)); }
+function zoneOfCol(c) { return c <= 2 ? 0 : (c <= 4 ? 1 : 2); }
+
+function setupStart() {
+  board = new Array(64).fill(0);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if ((r + c) % 2 === 1) {
+        if (r <= 2) board[r * 8 + c] = B * MAN;
+        else if (r >= 5) board[r * 8 + c] = W * MAN;
+      }
+    }
+  }
+  turn = W;
+  sinceCapture = 0;
+  moveLog = [];
+  capYou = 0; capAI = 0;
+}
+
+function countPieces(color) {
+  let n = 0;
+  for (let sq = 0; sq < 64; sq++) if (board[sq] !== EMPTY && colorOf(board[sq]) === color) n++;
+  return n;
+}
+
+function captureFromMan(sq, color, b, path, caps, results) {
+  const r = row(sq), c = col(sq);
+  for (const d of DIRS) {
+    const mr = r + d[0], mc = c + d[1];
+    if (!inB(mr, mc)) continue;
+    const mid = mr * 8 + mc;
+    const pm = b[mid];
+    if (pm === EMPTY || colorOf(pm) === color || caps.indexOf(mid) >= 0) continue;
+    const lr = mr + d[0], lc = mc + d[1];
+    if (!inB(lr, lc)) continue;
+    const land = lr * 8 + lc;
+    if (b[land] !== EMPTY) continue;
+    const promo = (color === W && lr === 0) || (color === B && lr === 7);
+    b[sq] = EMPTY; b[mid] = EMPTY; b[land] = promo ? color * KING : color * MAN;
+    const np = path.concat([land]), nc = caps.concat([mid]);
+    results.push({ path: np, caps: nc, king: promo, from: np[0], to: land });
+    if (promo) captureFromKing(land, color, b, np, nc, results);
+    else captureFromMan(land, color, b, np, nc, results);
+    b[land] = EMPTY; b[mid] = pm; b[sq] = color * MAN;
+  }
+}
+
+function captureFromKing(sq, color, b, path, caps, results) {
+  const r = row(sq), c = col(sq);
+  for (const d of DIRS) {
+    let mr = r + d[0], mc = c + d[1];
+    let mid = -1, midP = 0;
+    while (inB(mr, mc)) {
+      const idx = mr * 8 + mc;
+      const pm = b[idx];
+      if (pm !== EMPTY) {
+        if (colorOf(pm) !== color && caps.indexOf(idx) < 0) { mid = idx; midP = pm; }
+        break;
+      }
+      mr += d[0]; mc += d[1];
+    }
+    if (mid < 0) continue;
+    let lr = row(mid) + d[0], lc = col(mid) + d[1];
+    while (inB(lr, lc)) {
+      const land = lr * 8 + lc;
+      if (b[land] !== EMPTY) break;
+      b[sq] = EMPTY; b[mid] = EMPTY; b[land] = color * KING;
+      const np = path.concat([land]), nc = caps.concat([mid]);
+      results.push({ path: np, caps: nc, king: true, from: np[0], to: land });
+      captureFromKing(land, color, b, np, nc, results);
+      b[land] = EMPTY; b[mid] = midP; b[sq] = color * KING;
+      lr += d[0]; lc += d[1];
+    }
+  }
+}
+
+function genCaptures(color) {
+  const out = [];
+  for (let sq = 0; sq < 64; sq++) {
+    const p = board[sq];
+    if (p === EMPTY || colorOf(p) !== color) continue;
+    const b = board.slice();
+    if (typeOf(p) === MAN) captureFromMan(sq, color, b, [sq], [], out);
+    else captureFromKing(sq, color, b, [sq], [], out);
+  }
+  return out;
+}
+
+function genLegal(color) {
+  const caps = genCaptures(color);
+  if (caps.length) {
+    let max = 0;
+    for (const m of caps) if (m.caps.length > max) max = m.caps.length;
+    return caps.filter(m => m.caps.length === max);
+  }
+  const quiet = [];
+  for (let sq = 0; sq < 64; sq++) {
+    const p = board[sq];
+    if (p === EMPTY || colorOf(p) !== color) continue;
+    if (typeOf(p) === MAN) {
+      const dir = color === W ? -1 : 1;
+      const r = row(sq), c = col(sq);
+      const rr = r + dir;
+      for (const dc of [-1, 1]) {
+        const cc = c + dc;
+        if (!inB(rr, cc)) continue;
+        const t = rr * 8 + cc;
+        if (board[t] !== EMPTY) continue;
+        quiet.push({ path: [sq, t], caps: [], king: (color === W && rr === 0) || (color === B && rr === 7), from: sq, to: t });
+      }
+    } else {
+      const r = row(sq), c = col(sq);
+      for (const d of DIRS) {
+        let rr = r + d[0], cc = c + d[1];
+        while (inB(rr, cc)) {
+          const t = rr * 8 + cc;
+          if (board[t] !== EMPTY) break;
+          quiet.push({ path: [sq, t], caps: [], king: true, from: sq, to: t });
+          rr += d[0]; cc += d[1];
+        }
+      }
+    }
+  }
+  return quiet;
+}
+
+function snapshot() {
+  return { board: board.slice(), turn, sinceCapture };
+}
+
+function undo(s) {
+  board = s.board; turn = s.turn; sinceCapture = s.sinceCapture;
+}
+
+function applyMove(m) {
+  const snap = snapshot();
+  const p = board[m.from];
+  for (const s of m.caps) board[s] = EMPTY;
+  board[m.from] = EMPTY;
+  board[m.to] = colorOf(p) * (m.king ? KING : MAN);
+  sinceCapture = m.caps.length ? 0 : sinceCapture + 1;
+  turn = -turn;
+  return snap;
+}
+
+function zoneScore(z, my, opp) {
+  const cols = ZONE_COLS[z];
+  let oppMat = 0, oppMen = 0, oppAdv = 0, myMat = 0;
+  for (let sq = 0; sq < 64; sq++) {
+    const p = board[sq];
+    if (p === EMPTY || cols.indexOf(col(sq)) < 0) continue;
+    if (colorOf(p) === opp) {
+      if (typeOf(p) === MAN) { oppMat += 100; oppMen++; oppAdv += (opp === W ? row(sq) : 7 - row(sq)); }
+      else oppMat += 330;
+    } else if (colorOf(p) === my) {
+      myMat += typeOf(p) === MAN ? 100 : 330;
+    }
+  }
+  return -(oppMat * 0.5 + oppMen * 3 + oppAdv * 0.6) + myMat * 0.3;
+}
+
+function evalBoard() {
+  const my = turn, opp = -turn;
+  let s = 0;
+  for (let sq = 0; sq < 64; sq++) {
+    const p = board[sq];
+    if (p === EMPTY) continue;
+    const sign = colorOf(p) === my ? 1 : -1;
+    const c = col(sq), r = row(sq);
+    if (typeOf(p) === MAN) {
+      s += sign * 100;
+      s += sign * ((colorOf(p) === W ? r : 7 - r) * 4);
+      s += sign * (c === 0 || c === 7 ? 6 : 0);
+      s += sign * Math.max(0, 3 - Math.abs(c - 3.5));
+    } else {
+      s += sign * 330;
+      s += sign * (3 - Math.abs(c - 3.5)) * 3;
+    }
+  }
+  if (turn === aiColor && !aiState.regroup) {
+    if (aiState.zone !== null) {
+      const zc = ZONE_CENTER[aiState.zone];
+      for (let sq = 0; sq < 64; sq++) {
+        const p = board[sq];
+        if (p !== EMPTY && colorOf(p) === aiColor) s += (4 - Math.abs(col(sq) - zc)) * 2;
+      }
+    }
+    let best = -1e9;
+    for (let z = 0; z < 3; z++) best = Math.max(best, zoneScore(z, aiColor, -aiColor));
+    s += best * 2;
+  }
+  return s;
+}
+
+function moveScore(m) {
+  let s = 0;
+  s += m.caps.length * 300;
+  if (m.king) s += m.caps.length ? 50 : 8;
+  if (!m.caps.length) {
+    const p = board[m.from];
+    if (typeOf(p) === MAN) s += (colorOf(p) === W ? row(m.to) : 7 - row(m.to)) * 2;
+  }
+  if (aiState.zone !== null && turn === aiColor && zoneOfCol(col(m.to)) === aiState.zone) s += 6;
+  return s;
+}
+
+function negamax(depth, alpha, beta, ply) {
+  nodes++;
+  if ((nodes & 511) === 0 && Date.now() > searchDeadline) throw 'timeout';
+  const moves = genLegal(turn);
+  if (moves.length === 0) return -(MATE - ply);
+  if (depth <= 0) return evalBoard();
+  moves.sort((a, b) => moveScore(b) - moveScore(a));
+  for (const m of moves) {
+    const snap = applyMove(m);
+    let score;
+    try {
+      const nd = m.caps.length > 0 ? depth : depth - 1;
+      score = -negamax(nd, -beta, -alpha, ply + 1);
+    } finally {
+      undo(snap);
+    }
+    if (score >= beta) return beta;
+    if (score > alpha) alpha = score;
+  }
+  return alpha;
+}
+
+let searchDeadline = 0;
+
+function findBestMoveSync() {
+  const start = Date.now();
+  searchDeadline = start + 900;
+  const moves = genLegal(turn);
+  if (moves.length === 0) return null;
+  moves.sort((a, b) => moveScore(b) - moveScore(a));
+  let best = moves[0], bestScore = -INF;
+  try {
+    for (let d = 1; d <= 14; d++) {
+      if (Date.now() > searchDeadline) break;
+      let localBest = null, localScore = -INF;
+      for (const m of moves) {
+        const snap = applyMove(m);
+        let score;
+        try {
+          score = -negamax(d - 1, -INF, -localScore + 1, 1);
+        } finally {
+          undo(snap);
+        }
+        if (score > localScore) { localScore = score; localBest = m; }
+        if (Date.now() > searchDeadline) break;
+      }
+      if (localBest) { best = localBest; bestScore = localScore; lastRootDepth = d; }
+      if (Date.now() > searchDeadline) break;
+    }
+  } catch (e) {
+    if (e !== 'timeout') throw e;
+  }
+  return best;
+}
+
+function findBestMoveAsync(cb, timeLimit) {
+  const start = Date.now();
+  const limit = timeLimit || 1800;
+  const moves = genLegal(turn);
+  if (moves.length === 0) return cb(null);
+  moves.sort((a, b) => moveScore(b) - moveScore(a));
+  let best = moves[0], bestScore = -INF;
+  let depth = 1;
+  let mi = moves.length;
+
+  function finish() { cb(best); }
+
+  function chunk() {
+    searchDeadline = Date.now() + 80;
+    try {
+      while (Date.now() < searchDeadline) {
+        if (mi >= moves.length) {
+          depth++;
+          mi = 0;
+          moves.sort((a, b) => moveScore(b) - moveScore(a));
+          if (depth > 14 || Date.now() - start > limit) return finish();
+        }
+        const m = moves[mi++];
+        const snap = applyMove(m);
+        let score;
+        try {
+          score = -negamax(depth - 1, -INF, -bestScore + 1, 1);
+        } finally {
+          undo(snap);
+        }
+        if (score > bestScore) { bestScore = score; best = m; lastRootDepth = depth; }
+        if (Date.now() - start > limit) return finish();
+      }
+    } catch (e) {
+      if (e !== 'timeout') throw e;
+    }
+    setTimeout(chunk, 0);
+  }
+  chunk();
+}
+
+function detectThreats() {
+  aiState.underAttack = false;
+  const caps = genCaptures(-aiColor);
+  for (const m of caps) {
+    for (const s of m.caps) {
+      if (colorOf(board[s]) === aiColor) { aiState.underAttack = true; return; }
+    }
+  }
+}
+
+function chooseAIPlan() {
+  const my = aiColor, opp = -my;
+  const scores = [];
+  for (let z = 0; z < 3; z++) scores.push({ z, w: zoneScore(z, my, opp) });
+  let bestZ = 0;
+  for (const s of scores) if (s.w > scores[bestZ].w) bestZ = s.z;
+  if (aiState.zone === null && !aiState.regroup) {
+    aiState.zone = bestZ;
+    aiState.lastScore = scores[bestZ].w;
+    aiState.stagnation = 0;
+    return 'Цель: ' + ZONE_NAME[bestZ] + ' (слабая линия)';
+  }
+  const cur = aiState.zone !== null ? zoneScore(aiState.zone, my, opp) : scores[bestZ].w;
+  const prev = aiState.lastScore;
+  aiState.lastScore = cur;
+  if (cur <= prev) aiState.stagnation++; else aiState.stagnation = 0;
+  if (aiState.regroup) {
+    aiState.regroupPly++;
+    if (aiState.regroupPly >= 2) {
+      aiState.zone = bestZ;
+      aiState.regroup = false;
+      aiState.stagnation = 0;
+      aiState.lastScore = cur;
+      return 'Перегруппировка завершена — цель: ' + ZONE_NAME[bestZ];
+    }
+    return 'Перегруппировка сил...';
+  }
+  if (aiState.stagnation >= 3) {
+    aiState.regroup = true;
+    aiState.regroupPly = 0;
+    aiState.zone = null;
+    return 'Атака буксует — перегруппировка';
+  }
+  return 'Атака: ' + ZONE_NAME[aiState.zone] + ' (слабая линия)';
+}
+
+function moveName(m) {
+  return sqName(m.from) + '-' + sqName(m.to) + (m.caps.length ? '×' + m.caps.length : '');
+}
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const CELL = 70, PAD = 34;
+const CS = 8 * CELL + 2 * PAD;
+canvas.width = CS;
+canvas.height = CS;
+
+function startGame(side) {
+  document.getElementById('overlay').style.display = 'none';
+  newGame(side);
+}
+
+function newGame(side) {
+  humanColor = side === 'W' ? W : B;
+  aiColor = -humanColor;
+  flip = humanColor === B;
+  setupStart();
+  sel = null; legalMoves = [];
+  gameOverState = null; aiThinking = false; anim = null;
+  lastMove = null;
+  aiState.zone = null; aiState.lastScore = null; aiState.stagnation = 0;
+  aiState.regroup = false; aiState.regroupPly = 0; aiState.underAttack = false;
+  aiState.planText = humanColor === W ? 'Готовлю контратаку — выбираю линию...' : 'Оцениваю ваши линии...';
+  document.getElementById('movesList').innerHTML = '—';
+  updateHUD();
+  setStatus(humanColor === W ? 'Ваш ход' : 'ИИ думает...', 'ai');
+  if (turn === aiColor) scheduleAI();
+}
+
+function setStatus(text, cls) {
+  const el = document.getElementById('status');
+  el.textContent = text;
+  el.className = cls;
+}
+
+function updateHUD() {
+  updatePlan();
+  updateZones();
+  updateCaptured();
+  updateMoves();
+}
+
+function updatePlan() {
+  const box = document.getElementById('planBox');
+  let html;
+  if (gameOverState) {
+    html = '<span class="tag">Игра окончена</span><br>' + gameOverState;
+  } else if (aiThinking || turn === aiColor) {
+    html = '<span class="tag">ИИ:</span> ' + (aiState.planText || 'Анализ...');
+  } else {
+    html = '<span class="tag">Ваш ход</span><br>ИИ следит за линиями: ' + (aiState.planText || '');
+  }
+  box.innerHTML = html;
+}
+
+function updateZones() {
+  const wrap = document.getElementById('zoneWrap');
+  const scores = [];
+  for (let z = 0; z < 3; z++) scores.push(zoneScore(z, aiColor, -aiColor));
+  const max = Math.max(...scores, 1);
+  let html = '';
+  for (let z = 0; z < 3; z++) {
+    const pct = Math.max(3, Math.min(100, (scores[z] / max) * 100));
+    const active = aiState.zone === z && !gameOverState;
+    html += '<div class="zrow' + (active ? ' active' : '') + '">' +
+      '<div class="zname">' + ZONE_SHORT[z] + '</div>' +
+      '<div class="zbar"><div class="zfill z' + z + '" style="width:' + pct.toFixed(0) + '%"></div></div>' +
+      (active ? '<div class="zmark">►</div>' : '') +
+      '</div>';
+  }
+  wrap.innerHTML = html;
+}
+
+function updateCaptured() {
+  document.getElementById('capYou').textContent = capYou;
+  document.getElementById('capAI').textContent = capAI;
+}
+
+function updateMoves() {
+  const el = document.getElementById('movesList');
+  if (moveLog.length === 0) { el.innerHTML = '—'; return; }
+  let html = '';
+  for (let i = 0; i < moveLog.length; i++) {
+    const num = Math.floor(i / 2) + 1;
+    const piece = '<span class="mv">' + moveLog[i].name + '</span>';
+    if (i % 2 === 0) html += '<span>' + num + '. ' + piece + '</span>';
+    else html += ' <span>' + piece + '</span><br>';
+  }
+  el.innerHTML = html;
+  el.scrollTop = el.scrollHeight;
+}
+
+function doMove(m) {
+  lastMove = m;
+  const capPieces = m.caps.map(s => board[s]);
+  const beforeW = countPieces(W), beforeB = countPieces(B);
+  const mover = turn;
+  applyMove(m);
+  const afterW = countPieces(W), afterB = countPieces(B);
+  const tookW = beforeW - afterW, tookB = beforeB - afterB;
+  const took = mover === W ? tookB : tookW;
+  if (mover === humanColor) capYou += took; else capAI += took;
+  moveLog.push({ m, name: moveName(m) });
+  startAnim(m, capPieces);
+  sel = null; legalMoves = [];
+  updateHUD();
+  const over = endCheck();
+  if (over) {
+    finishGame(over);
+    return;
+  }
+  if (turn === aiColor) scheduleAI();
+  else setStatus('Ваш ход', 'you');
+}
+
+function endCheck() {
+  if (genLegal(turn).length === 0) return turn === humanColor ? 'lose' : 'win';
+  if (sinceCapture >= 90) return 'draw';
+  return null;
+}
+
+function finishGame(state) {
+  gameOverState = state;
+  aiThinking = false;
+  const msg = {
+    win: 'Все шашки противника взяты! Вы победили',
+    lose: 'Ваши шашки заблокированы — победил ИИ',
+    draw: 'Ничья (долгая игра без боя)'
+  }[state];
+  updateHUD();
+  const box = document.getElementById('planBox');
+  box.innerHTML = '<span class="tag">Игра окончена</span><br>' + msg;
+  setStatus(msg, 'done');
+  setTimeout(function () {
+    showEnd(msg);
+  }, 1200);
+}
+
+function showEnd(msg) {
+  const ov = document.getElementById('overlay');
+  ov.querySelector('h2').textContent = msg;
+  const btns = ov.querySelector('.sideBtns');
+  btns.innerHTML = '<button onclick="newGame(humanColor===' + W + '?\'W\':\'B\')">Реванш</button>' +
+    '<button onclick="startGame(\'W\')">За белых</button>' +
+    '<button onclick="startGame(\'B\')">За чёрных</button>';
+  ov.querySelector('.desc').style.display = 'none';
+  ov.style.display = 'flex';
+}
+
+function scheduleAI() {
+  aiThinking = true;
+  setStatus('ИИ думает...', 'ai');
+  updateHUD();
+  const t0 = performance.now();
+  const check = function () {
+    if (anim) { setTimeout(check, 40); return; }
+    const waited = performance.now() - t0;
+    setTimeout(aiTurn, Math.max(0, 500 - waited));
+  };
+  setTimeout(check, 60);
+}
+
+function aiTurn() {
+  if (gameOverState) return;
+  detectThreats();
+  aiState.planText = chooseAIPlan();
+  updateHUD();
+  findBestMoveAsync(function (m) {
+    if (gameOverState) return;
+    if (!m) {
+      aiThinking = false;
+      const over = endCheck();
+      if (over) finishGame(over);
+      return;
+    }
+    if (aiState.underAttack && m.caps.length > 0) {
+      aiState.planText = 'КОНТРАТАКА — ответный бой на линии ' + ZONE_NAME[aiState.zone !== null ? aiState.zone : 0];
+    }
+    aiThinking = false;
+    doMove(m);
+  });
+}
+
+function sx(c) { return PAD + (flip ? 7 - c : c) * CELL; }
+function sy(r) { return PAD + (flip ? 7 - r : r) * CELL; }
+
+function drawSquare(r, c, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(sx(c), sy(r), CELL, CELL);
+}
+
+function drawDisc(cx, cy, p, rad) {
+  const isW = colorOf(p) === W;
+  const grad = ctx.createRadialGradient(cx - rad * 0.35, cy - rad * 0.4, rad * 0.1, cx, cy, rad);
+  if (isW) { grad.addColorStop(0, '#fffaf0'); grad.addColorStop(1, '#d9cba8'); }
+  else { grad.addColorStop(0, '#4a4038'); grad.addColorStop(1, '#1c1612'); }
+  ctx.beginPath();
+  ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = isW ? '#2a211a' : 'rgba(255,255,255,0.6)';
+  ctx.stroke();
+  if (isW) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad - 4.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(120,90,40,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+  if (typeOf(p) === KING) {
+    ctx.font = '700 ' + Math.floor(rad * 1.05) + 'px "Segoe UI Symbol","Arial Unicode MS",sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isW ? '#8a5a10' : '#f0c040';
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 1.6;
+    const g = '♛';
+    ctx.strokeText(g, cx, cy + rad * 0.06);
+    ctx.fillText(g, cx, cy + rad * 0.06);
+  }
+}
+
+function drawPieceAt(sq, x, y, size) {
+  const p = board[sq];
+  if (p === EMPTY) return;
+  drawDisc(x + CELL / 2, y + CELL / 2, p, size * 0.38);
+}
+
+function frame(t) {
+  ctx.clearRect(0, 0, CS, CS);
+  const lc = '#16263f', dc = '#0f1a30';
+  const zoneTint = ['rgba(255,150,40,0.05)', 'rgba(40,255,160,0.05)', 'rgba(40,150,255,0.05)'];
+  const zoneTintActive = ['rgba(255,120,40,0.16)', 'rgba(40,255,160,0.14)', 'rgba(40,150,255,0.16)'];
+  for (let z = 0; z < 3; z++) {
+    const active = !gameOverState && aiState.zone === z;
+    ctx.fillStyle = active ? zoneTintActive[z] : zoneTint[z];
+    for (const c of ZONE_COLS[z]) ctx.fillRect(sx(c), PAD, CELL, 8 * CELL);
+  }
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const sq = r * 8 + c;
+      let col = (r + c) % 2 === 0 ? lc : dc;
+      if (lastMove && (sq === lastMove.from || sq === lastMove.to)) col = (r + c) % 2 === 0 ? '#1d3a5c' : '#173052';
+      if (sq === sel) col = 'rgba(0,255,136,0.3)';
+      drawSquare(r, c, col);
+      if (sel !== null && legalMoves.some(m => m.to === sq)) {
+        const p = board[sq];
+        if (p === EMPTY) {
+          ctx.beginPath();
+          ctx.arc(sx(c) + CELL / 2, sy(r) + CELL / 2, 9, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0,255,136,0.55)';
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(sx(c) + CELL / 2, sy(r) + CELL / 2, CELL / 2 - 4, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255,90,90,0.9)';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+        }
+      }
+    }
+  }
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const sq = r * 8 + c;
+      if (anim && anim.segs[anim.segs.length - 1].to === sq) continue;
+      drawPieceAt(sq, sx(c), sy(r), CELL);
+    }
+  }
+  if (anim) {
+    const total = anim.segs.length * anim.dur;
+    const k = Math.min(1, (t - anim.t0) / total);
+    const pos = k * anim.segs.length;
+    let i = Math.min(anim.segs.length - 1, Math.floor(pos));
+    let lk = Math.min(1, pos - i);
+    const seg = anim.segs[i];
+    const x = sx(seg.from & 7) + (sx(seg.to & 7) - sx(seg.from & 7)) * lk;
+    const y = sy(seg.from >> 3) + (sy(seg.to >> 3) - sy(seg.from >> 3)) * lk;
+    const moving = board[anim.segs[anim.segs.length - 1].to];
+    if (moving !== EMPTY) drawDisc(x + CELL / 2, y + CELL / 2, moving, CELL * 0.38);
+    for (let j = 0; j < anim.segs.length; j++) {
+      if (anim.segs[j].cap >= 0 && k > (j / anim.segs.length) && k < ((j + 1.4) / anim.segs.length)) {
+        const capP = boardBeforeCap(anim.segs[j].cap, anim);
+        if (capP !== EMPTY) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 0.7 - (k - j / anim.segs.length) * 2.2);
+          drawDisc(sx(anim.segs[j].cap & 7) + CELL / 2, sy(anim.segs[j].cap >> 3) + CELL / 2, capP, CELL * 0.34);
+          ctx.restore();
+        }
+      }
+    }
+    if (k >= 1) anim = null;
+  }
+  ctx.fillStyle = '#5c6a9a';
+  ctx.font = '13px "Segoe UI",Arial,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  for (let c = 0; c < 8; c++) {
+    ctx.fillText('abcdefgh'[flip ? 7 - c : c], sx(c) + CELL / 2, PAD + 8 * CELL + 10);
+  }
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let r = 0; r < 8; r++) {
+    ctx.fillText('' + (8 - (flip ? 7 - r : r)), PAD - 10, sy(r) + CELL / 2);
+  }
+  requestAnimationFrame(frame);
+}
+
+function boardBeforeCap(sq, an) {
+  const p = board[sq];
+  if (p !== EMPTY) return p;
+  for (let i = 0; i < an.segs.length; i++) {
+    if (an.segs[i].cap === sq) return an.segs[i].capPiece || EMPTY;
+  }
+  return EMPTY;
+}
+
+function screenToSquare(mx, my) {
+  const gx = mx - PAD, gy = my - PAD;
+  let c = Math.floor(gx / CELL), r = Math.floor(gy / CELL);
+  if (!inB(r, c)) return -1;
+  if (flip) { c = 7 - c; r = 7 - r; }
+  return r * 8 + c;
+}
+
+function buildAnimWithCapPieces(m, capPieces) {
+  const segs = [];
+  for (let i = 0; i < m.path.length - 1; i++) {
+    const capSq = m.caps[i] !== undefined ? m.caps[i] : -1;
+    segs.push({ from: m.path[i], to: m.path[i + 1], cap: capSq, capPiece: capSq >= 0 ? (capPieces[i] || EMPTY) : EMPTY });
+  }
+  return { segs, t0: performance.now(), dur: 200 };
+}
+
+function startAnim(m, capPieces) {
+  anim = buildAnimWithCapPieces(m, capPieces);
+}
+
+canvas.addEventListener('click', function (e) {
+  if (gameOverState || aiThinking) return;
+  if (turn !== humanColor) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (CS / rect.width);
+  const my = (e.clientY - rect.top) * (CS / rect.height);
+  const sq = screenToSquare(mx, my);
+  if (sq < 0) return;
+  const p = board[sq];
+  if (sel !== null && legalMoves.some(m => m.to === sq)) {
+    const m = legalMoves.find(m => m.to === sq);
+    doMove(m);
+    return;
+  }
+  if (p !== EMPTY && colorOf(p) === humanColor) {
+    sel = sq;
+    legalMoves = genLegal(humanColor).filter(m => m.from === sq);
+  } else {
+    sel = null;
+    legalMoves = [];
+  }
+});
+
+document.getElementById('newGame').addEventListener('click', function () {
+  newGame(humanColor === W ? 'W' : 'B');
+});
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
