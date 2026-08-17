@@ -461,6 +461,7 @@ function negamax(depth, alpha, beta, ply) {
 }
 
 let searchDeadline = 0;
+let searchEpoch = 0;
 
 function findBestMoveSync() {
   const start = Date.now();
@@ -494,6 +495,7 @@ function findBestMoveSync() {
 }
 
 function findBestMoveAsync(cb, timeLimit) {
+  const epoch = searchEpoch;
   const start = Date.now();
   const limit = timeLimit || 1800;
   const moves = genLegal(turn);
@@ -503,9 +505,10 @@ function findBestMoveAsync(cb, timeLimit) {
   let depth = 1;
   let mi = moves.length;
 
-  function finish() { cb(best); }
+  function finish() { if (searchEpoch === epoch) cb(best); }
 
   function chunk() {
+    if (searchEpoch !== epoch) return;
     searchDeadline = Date.now() + 80;
     try {
       while (Date.now() < searchDeadline) {
@@ -597,6 +600,7 @@ function startGame(side) {
 }
 
 function newGame(side) {
+  searchEpoch++;
   humanColor = side === 'W' ? W : B;
   aiColor = -humanColor;
   flip = humanColor === B;
@@ -814,7 +818,8 @@ function drawPieceAt(sq, x, y, size) {
 }
 
 function frame(t) {
-  ctx.clearRect(0, 0, CS, CS);
+  try {
+    ctx.clearRect(0, 0, CS, CS);
   const lc = '#16263f', dc = '#0f1a30';
   const zoneTint = ['rgba(255,150,40,0.05)', 'rgba(40,255,160,0.05)', 'rgba(40,150,255,0.05)'];
   const zoneTintActive = ['rgba(255,120,40,0.16)', 'rgba(40,255,160,0.14)', 'rgba(40,150,255,0.16)'];
@@ -856,7 +861,7 @@ function frame(t) {
   }
   if (anim) {
     const total = anim.segs.length * anim.dur;
-    const k = Math.min(1, (t - anim.t0) / total);
+    const k = Math.max(0, Math.min(1, (t - anim.t0) / total));
     const pos = k * anim.segs.length;
     let i = Math.min(anim.segs.length - 1, Math.floor(pos));
     let lk = Math.min(1, pos - i);
@@ -890,7 +895,11 @@ function frame(t) {
   for (let r = 0; r < 8; r++) {
     ctx.fillText('' + (8 - (flip ? 7 - r : r)), PAD - 10, sy(r) + CELL / 2);
   }
-  requestAnimationFrame(frame);
+  } catch (e) {
+    /* never let one bad frame kill the render loop */
+  } finally {
+    requestAnimationFrame(frame);
+  }
 }
 
 function boardBeforeCap(sq, an) {
